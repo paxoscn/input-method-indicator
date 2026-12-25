@@ -1,12 +1,17 @@
 import Foundation
 
 /// How a rule's `inputSourceID` is compared with the current input source ID.
+///
+/// `anySource` (JSON: `"any"`) matches every non-empty input source ID and
+/// ignores `inputSourceID`, which makes it easy to write a catch-all rule at
+/// the end of the list.
 public enum MatchMode: String, CaseIterable, Equatable {
     case exact
     case prefix
     case suffix
     case contains
     case regex
+    case anySource = "any"
 }
 
 /// The picture shown for an input source: an emoji/short text, or an image file.
@@ -37,7 +42,7 @@ public struct IndicatorRule: Equatable {
     public var icon: IconSpec
     public var label: String?
 
-    public init(inputSourceID: String, match: MatchMode = .exact, icon: IconSpec, label: String? = nil) {
+    public init(inputSourceID: String = "", match: MatchMode = .exact, icon: IconSpec, label: String? = nil) {
         self.inputSourceID = inputSourceID
         self.match = match
         self.icon = icon
@@ -60,6 +65,8 @@ public struct IndicatorRule: Equatable {
             }
             let range = NSRange(identifier.startIndex..<identifier.endIndex, in: identifier)
             return regex.firstMatch(in: identifier, options: [], range: range) != nil
+        case .anySource:
+            return !identifier.isEmpty
         }
     }
 }
@@ -100,6 +107,12 @@ public struct IndicatorConfig: Equatable {
     }
 
     /// Config used when the user's file is missing or unreadable at startup.
+    ///
+    /// English layouts are whitelisted explicitly; every other input source
+    /// (built-in Simplified/Traditional Chinese input methods, third-party
+    /// Chinese IMEs, etc.) falls through to the catch-all dragon rule. That
+    /// way new or third-party Chinese input methods never show up as English
+    /// without having to maintain a list of their IDs.
     public static let builtinDefault = IndicatorConfig(
         iconSize: 28,
         offset: CursorOffset(x: 14, y: 12),
@@ -113,9 +126,19 @@ public struct IndicatorConfig: Equatable {
                 label: "English (ABC)"
             ),
             IndicatorRule(
-                inputSourceID: "im.rime.inputmethod.Squirrel.Hans",
+                inputSourceID: "com.apple.keylayout.British",
+                icon: .text("🇬🇧"),
+                label: "English (British)"
+            ),
+            IndicatorRule(
+                inputSourceID: "com.apple.keylayout.US",
+                icon: .text("🇺🇸"),
+                label: "English (US)"
+            ),
+            IndicatorRule(
+                match: .anySource,
                 icon: .text("🐉"),
-                label: "Rime 简体"
+                label: "中文 / 其他非英文输入"
             )
         ]
     )
@@ -135,9 +158,19 @@ public struct IndicatorConfig: Equatable {
           "label": "English (ABC)"
         },
         {
-          "inputSourceID": "im.rime.inputmethod.Squirrel.Hans",
+          "inputSourceID": "com.apple.keylayout.British",
+          "icon": "🇬🇧",
+          "label": "English (British)"
+        },
+        {
+          "inputSourceID": "com.apple.keylayout.US",
+          "icon": "🇺🇸",
+          "label": "English (US)"
+        },
+        {
+          "match": "any",
           "icon": "🐉",
-          "label": "Rime 简体"
+          "label": "中文 / 其他非英文输入"
         }
       ]
     }
@@ -252,12 +285,24 @@ public enum ConfigLoader {
         var rules: [IndicatorRule] = []
         for (index, rawRule) in (raw.rules ?? []).enumerated() {
             let path = "rules[\(index)]"
-            guard let identifier = rawRule.inputSourceID?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !identifier.isEmpty else {
-                throw ConfigError("\(path) 缺少非空的 \"inputSourceID\"")
+            let match = try resolveMatchMode(rawRule.match, path: path)
+
+            let identifier: String
+            if match == .anySource {
+                // "any" matches every non-empty ID; inputSourceID is optional
+                // and ignored if present.
+                identifier = ""
+            } else {
+                guard let value = rawRule.inputSourceID?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty else {
+                    throw ConfigError("\(path) 缺少非空的 \"inputSourceID\"")
+                }
+                if match == .regex, (try? NSRegularExpression(pattern: value)) == nil {
+                    throw ConfigError("\(path).inputSourceID 不是合法的正则表达式：\(value)")
+                }
+                identifier = value
             }
 
-            let match = try resolveMatchMode(rawRule.match, path: path, pattern: identifier)
             let icon = try resolveRuleIcon(
                 rawRule,
                 path: path,
@@ -314,8 +359,7 @@ public enum ConfigLoader {
 
     private static func resolveMatchMode(
         _ rawValue: String?,
-        path: String,
-        pattern: String
+        path: String
     ) throws -> MatchMode {
         guard let rawValue = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !rawValue.isEmpty else {
@@ -324,9 +368,6 @@ public enum ConfigLoader {
         guard let mode = MatchMode(rawValue: rawValue.lowercased()) else {
             let allowed = MatchMode.allCases.map(\.rawValue).joined(separator: "、")
             throw ConfigError("\(path).match 只能是 \(allowed)")
-        }
-        if mode == .regex, (try? NSRegularExpression(pattern: pattern)) == nil {
-            throw ConfigError("\(path).inputSourceID 不是合法的正则表达式：\(pattern)")
         }
         return mode
     }

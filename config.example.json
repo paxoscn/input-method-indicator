@@ -13,7 +13,12 @@
     {
       "inputSourceID": "com.apple.keylayout.British",
       "icon": "🇬🇧",
-      "label": "British"
+      "label": "English (British)"
+    },
+    {
+      "inputSourceID": "com.apple.keylayout.US",
+      "icon": "🇺🇸",
+      "label": "English (US)"
     },
     {
       "inputSourceID": "im.rime.inputmethod.Squirrel.Hans",
@@ -21,10 +26,15 @@
       "label": "Rime 简体"
     },
     {
-      "inputSourceID": "im.rime.inputmethod.Squirrel.",
+      "inputSourceID": "com.apple.inputmethod.SCIM",
       "match": "prefix",
-      "icon": "🐲",
-      "label": "Rime 其他模式"
+      "icon": "🀄",
+      "label": "简体中文（系统）"
+    },
+    {
+      "match": "any",
+      "icon": "🐉",
+      "label": "中文 / 其他非英文输入"
     }
   ]
 }

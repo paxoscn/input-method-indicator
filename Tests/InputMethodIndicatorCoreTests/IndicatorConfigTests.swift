@@ -68,13 +68,38 @@ final class IndicatorConfigTests: XCTestCase {
         XCTAssertTrue(config.rules.isEmpty)
     }
 
-    func testRequestedExampleMapping() throws {
+    func testDefaultConfigMapsEnglishAndFallsBackToDragon() throws {
         let config = try parse(IndicatorConfig.defaultJSON)
+
+        // English layouts are whitelisted before the catch-all rule.
         XCTAssertEqual(config.icon(for: "com.apple.keylayout.ABC"), .text("🇬🇧"))
-        XCTAssertEqual(config.icon(for: "im.rime.inputmethod.Squirrel.Hans"), .text("🐉"))
-        XCTAssertEqual(config.icon(for: "com.apple.keylayout.US"), .text("⌨️"))
+        XCTAssertEqual(config.icon(for: "com.apple.keylayout.British"), .text("🇬🇧"))
+        XCTAssertEqual(config.icon(for: "com.apple.keylayout.US"), .text("🇺🇸"))
+
+        // Every non-English input source hits the catch-all dragon rule:
+        // built-in Chinese IMEs, third-party IMEs, and other languages alike.
+        let nonEnglishIDs = [
+            "com.apple.inputmethod.SCIM.ITABC",
+            "com.apple.inputmethod.SCIM.Shuangpin",
+            "com.apple.inputmethod.SCIM.WBX",
+            "com.apple.inputmethod.SCIM.WBH",
+            "com.apple.inputmethod.TCIM.Zhuyin",
+            "com.apple.inputmethod.TCIM.Cangjie",
+            "com.apple.inputmethod.TYIM.Sucheng",
+            "im.rime.inputmethod.Squirrel.Hans",
+            "im.rime.inputmethod.Squirrel.Hant",
+            "com.example.thirdparty.ChineseIME"
+        ]
+        for identifier in nonEnglishIDs {
+            XCTAssertEqual(config.icon(for: identifier), .text("🐉"), identifier)
+            XCTAssertEqual(config.matchedRule(for: identifier)?.label, "中文 / 其他非英文输入", identifier)
+        }
+
+        // With no identifier at all there is nothing to match, so fall back to
+        // the neutral default icon.
         XCTAssertEqual(config.icon(for: nil), .text("⌨️"))
         XCTAssertEqual(config.icon(for: ""), .text("⌨️"))
+        XCTAssertEqual(config.rules.last?.match, .anySource)
     }
 
     func testWriteDefaultConfigCreatesDirectoriesAndRoundTrips() throws {
@@ -147,6 +172,66 @@ final class IndicatorConfigTests: XCTestCase {
         let matched = config.matchedRule(for: "im.rime.inputmethod.Squirrel.Hans")
         XCTAssertEqual(matched?.icon, .text("🐉"))
         XCTAssertEqual(matched?.label, "Rime")
+    }
+
+    func testAnyMatchMode() throws {
+        let config = try parse(
+            """
+            {
+              "rules": [
+                { "match": "any", "icon": "🐉", "label": "非英文输入" }
+              ]
+            }
+            """
+        )
+
+        XCTAssertEqual(config.rules[0].match, .anySource)
+        XCTAssertEqual(config.rules[0].inputSourceID, "")
+        XCTAssertEqual(config.rules[0].icon, .text("🐉"))
+        XCTAssertTrue(config.rules[0].matches("com.apple.inputmethod.SCIM.ITABC"))
+        XCTAssertTrue(config.rules[0].matches("com.example.anything"))
+        XCTAssertFalse(config.rules[0].matches(""))
+        XCTAssertEqual(config.icon(for: "com.example.anything"), .text("🐉"))
+        XCTAssertEqual(config.icon(for: nil), .text("⌨️"))
+        XCTAssertEqual(config.icon(for: ""), .text("⌨️"))
+    }
+
+    func testAnyMatchModeIgnoresInputSourceIDAndIsCaseInsensitive() throws {
+        let config = try parse(
+            #"{"rules":[{"inputSourceID":"ignored","match":"ANY","icon":"A"}]}"#
+        )
+        XCTAssertEqual(config.rules[0].match, .anySource)
+        XCTAssertEqual(config.rules[0].inputSourceID, "")
+        XCTAssertTrue(config.rules[0].matches("com.apple.keylayout.ABC"))
+    }
+
+    func testCatchAllRuleHonorsRuleOrder() throws {
+        let englishFirst = try parse(
+            """
+            {
+              "rules": [
+                { "inputSourceID": "com.apple.keylayout.ABC", "icon": "🇬🇧" },
+                { "match": "any", "icon": "🐉", "label": "非英文" }
+              ]
+            }
+            """
+        )
+        XCTAssertEqual(englishFirst.icon(for: "com.apple.keylayout.ABC"), .text("🇬🇧"))
+        XCTAssertEqual(englishFirst.icon(for: "com.apple.inputmethod.SCIM.ITABC"), .text("🐉"))
+        XCTAssertEqual(englishFirst.matchedRule(for: "com.apple.inputmethod.SCIM.ITABC")?.label, "非英文")
+
+        // If a catch-all rule is placed first, it swallows every later rule.
+        let catchAllFirst = try parse(
+            """
+            {
+              "rules": [
+                { "match": "any", "icon": "🐉" },
+                { "inputSourceID": "com.apple.keylayout.ABC", "icon": "🇬🇧" }
+              ]
+            }
+            """
+        )
+        XCTAssertEqual(catchAllFirst.icon(for: "com.apple.keylayout.ABC"), .text("🐉"))
     }
 
     func testRuleLabelAndTrimmedFields() throws {
@@ -278,6 +363,10 @@ final class IndicatorConfigTests: XCTestCase {
         assertConfigError(
             #"{"rules": [{"inputSourceID": "abc", "match": "glob", "icon": "A"}]}"#,
             contains: "match 只能是"
+        )
+        assertConfigError(
+            #"{"rules": [{"inputSourceID": "abc", "match": "glob", "icon": "A"}]}"#,
+            contains: "any"
         )
         assertConfigError(
             #"{"rules": [{"inputSourceID": "(", "match": "regex", "icon": "A"}]}"#,

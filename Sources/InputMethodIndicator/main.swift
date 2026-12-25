@@ -190,9 +190,12 @@ private func checkConfig(at url: URL) throws {
         print("匹配规则（\(config.rules.count) 条，自上而下取第一条匹配）：")
         for (index, rule) in config.rules.enumerated() {
             let label = rule.label.map { "（\($0)）" } ?? ""
+            let target = rule.match == .anySource
+                ? "任何输入源"
+                : "\(rule.inputSourceID)"
             print(
                 "  \(index + 1). [\(rule.match.rawValue)] "
-                    + "\(rule.inputSourceID) → \(describeIcon(rule.icon))\(label)"
+                    + "\(target) → \(describeIcon(rule.icon))\(label)"
             )
         }
     }
@@ -222,7 +225,8 @@ private func renderPreview(configURL: URL, outputDirectory: URL) throws {
     var entries: [(name: String, icon: IconSpec)] = [("00-default", config.defaultIcon)]
     for (index, rule) in config.rules.enumerated() {
         let number = String(format: "%02d", index + 1)
-        entries.append(("\(number)-\(sanitizeFileName(rule.inputSourceID))", rule.icon))
+        let name = rule.match == .anySource ? "any" : rule.inputSourceID
+        entries.append(("\(number)-\(sanitizeFileName(name))", rule.icon))
     }
 
     print("配置：\(configURL.path)")
