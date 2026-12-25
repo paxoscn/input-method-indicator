@@ -2,6 +2,10 @@
 
 macOS 菜单栏小工具：检测当前输入法（Text Input Source），并在鼠标指针旁显示配置好的图案。
 
+![Input Method Indicator：鼠标旁的中国龙徽章提示当前是中文输入法](screenshot.png)
+
+📖 **[用户简介与安装说明](INTRODUCTION.md)**（含下载与安装步骤） · ⬇️ **[下载最新版本](https://github.com/paxoscn/input-method-indicator/releases/latest)**
+
 默认配置采用「英文白名单 + 兜底通配」：
 
 - `com.apple.keylayout.ABC`、`com.apple.keylayout.British` → 🇬🇧
