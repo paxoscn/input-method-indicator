@@ -1,0 +1,30 @@
+{
+  "iconSize": 28,
+  "offset": { "x": 14, "y": 12 },
+  "showBackground": true,
+  "pollInterval": 0.4,
+  "defaultIcon": "⌨️",
+  "rules": [
+    {
+      "inputSourceID": "com.apple.keylayout.ABC",
+      "icon": "🇬🇧",
+      "label": "English (ABC)"
+    },
+    {
+      "inputSourceID": "com.apple.keylayout.British",
+      "icon": "🇬🇧",
+      "label": "British"
+    },
+    {
+      "inputSourceID": "im.rime.inputmethod.Squirrel.Hans",
+      "icon": "🐉",
+      "label": "Rime 简体"
+    },
+    {
+      "inputSourceID": "im.rime.inputmethod.Squirrel.",
+      "match": "prefix",
+      "icon": "🐲",
+      "label": "Rime 其他模式"
+    }
+  ]
+}
